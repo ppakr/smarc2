@@ -9,8 +9,10 @@ from sensor_msgs.msg import BatteryState
 from std_msgs.msg import Float32, Int8, String
 
 from sam_captain.SAMStatusPublisher import SAMStatusPublisher
+from sam_captain.SAMSimpleController import SAMSimpleController
 from dead_reckoning_msgs.msg import Topics as DRTopics
 from sam_msgs.msg import Topics as SamTopics
+from sam_msgs.srv import ControlCmd
 from smarc_msgs.msg import DVL, GeofenceStatusStamped, Topics as SmarcTopics
 from smarc_utilities.georef_utils import (
     compute_course_from_two_poses,
@@ -62,6 +64,20 @@ class SAMCaptain(Node):
         self._status_publisher = SAMStatusPublisher(self)
         self.get_logger().info("SAMStatusPublisher has been created.")
 
+        # control service
+        self._controller = SAMSimpleController(self)
+
+        self._control_cmd_service = self.create_service(
+            ControlCmd, '~/control_cmd', self._control_cmd_callback
+        )
+
+    def _control_cmd_callback(
+        self, request: ControlCmd.Request, response: ControlCmd.Response
+    ) -> ControlCmd.Response:
+        """Accept a surge, depth and pitch target for the internal PID controller."""
+        response.success, response.message = self._controller.set_setpoint(request.setpoint)
+        return response
+
     def _create_status_subscribers(self) -> None:
         """Create subscriptions that feed the status and navigation callbacks."""
         self._battery_status_sub = self.create_subscription(
@@ -91,6 +107,7 @@ class SAMCaptain(Node):
         self._last_battery_time = self.get_clock().now()
 
     def _odom_callback(self, msg: Odometry) -> None:
+        self._controller.set_odometry(msg)
         self.latest_odom = msg
         self.latest_depth = -msg.pose.pose.position.z
         velocity = msg.twist.twist.linear
@@ -194,13 +211,13 @@ def main(args=None):
 
     sam_captain = SAMCaptain()
 
-    rclpy.spin(sam_captain)
+    try:
+        rclpy.spin(sam_captain)
+    finally:
+        sam_captain._controller.stop()
+        sam_captain.destroy_node()
+        rclpy.shutdown()
 
-    # Destroy the node explicitly
-    # (optional - otherwise it will be done automatically
-    # when the garbage collector destroys the node object)
-    sam_captain.destroy_node()
-    rclpy.shutdown()
 
 
 if __name__ == "__main__":

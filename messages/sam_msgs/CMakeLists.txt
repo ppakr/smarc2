@@ -11,6 +11,7 @@ find_package(rosidl_default_generators REQUIRED)
 
 find_package(geometry_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
+find_package(nav_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(smarc_msgs REQUIRED)
 
@@ -23,7 +24,8 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/DualThrusterRPM.msg"
   "msg/DualThrusterFeedback.msg"
   "msg/SensorStatus.msg"
-  DEPENDENCIES geometry_msgs sensor_msgs std_msgs smarc_msgs
+  "srv/ControlCmd.srv"
+  DEPENDENCIES geometry_msgs sensor_msgs nav_msgs std_msgs smarc_msgs
  )
 
 if(BUILD_TESTING)
