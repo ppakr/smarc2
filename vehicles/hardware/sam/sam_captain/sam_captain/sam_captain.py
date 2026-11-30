@@ -65,16 +65,24 @@ class SAMCaptain(Node):
         self._status_publisher = SAMStatusPublisher(self)
         self.get_logger().info("SAMStatusPublisher has been created.")
 
-        # Control data flow: Odometry -> typed state/reference -> PID -> effort.
+        #######################
+        #### Control stuff ####
+        #######################
+
         # TODO: Declare enable, period, odometry timeout and command timeout.
         # TODO: Load/validate controller parameters from the YAML configuration.
         self.control_state: ControlState | None = None
         self.control_reference: ControlReference | None = None
         self.control_effort: RequestedEffort | None = None
         self.control_dt = 0.0
+
+        self._last_control_time: Time | None = None
+        self._last_control_state_time: Time | None = None
+        self._last_control_reference_time: Time | None = None
+
         self._controller = SAMSimpleController(self)
-        # TODO: Track receipt times for feedback/reference and previous timer tick.
-        # TODO: Create a periodic timer calling _control_callback (e.g. 10 Hz).
+        self._control_period  = 0.1
+        self._control_timer = self.create_timer(self._control_period, self._control_callback)
 
         self._control_cmd_service = self.create_service(
             ControlCmd, '~/control_cmd', self._control_cmd_callback
@@ -115,23 +123,29 @@ class SAMCaptain(Node):
         return False
 
     def _control_callback(self) -> None:
-        """Planned timer callback; no effort is computed yet."""
-        # TODO 1: Compute control_dt from this ROS clock tick minus the last tick.
-        # On the first tick, save the time and wait for the next tick.
-        # TODO 2: Call _control_is_ready; if false, call _stop_control and return.
-        # TODO 3: Call self._controller.update() to obtain RequestedEffort.
-        # TODO 4: Reject non-finite output; clear control on failure.
-        # TODO 5: Save the result to self.control_effort for inspection.
-        # No allocator or actuator publisher is part of this scaffold.
-        pass
+        now = self.get_clock().now()
+        prev = self._last_control_time
+        self._last_control_time = now
 
-    def _stop_control(self) -> None:
-        """Clear the placeholder state without commanding actuators."""
-        self.control_reference = None
-        self.control_effort = None
-        # TODO: Clear receipt/timer history and require a new service request.
-        self._controller.reset()
+        # if first time, return
+        if prev is None:
+            return
 
+        # get dt
+        self.control_dt = (now - prev).nanoseconds * 1e-9
+        # get ref
+        ref = self.control_reference
+
+        # if control ready, publish
+        if self._control_is_ready():
+            # send control command
+            pass
+        else:
+            # don't send control command and reset controller
+            self.control_reference = None
+            self.control_effort = None
+            self._controller.reset()
+        
     def _create_status_subscribers(self) -> None:
         """Create subscriptions that feed the status and navigation callbacks."""
         self._battery_status_sub = self.create_subscription(

@@ -58,9 +58,12 @@ def test_constructor_initializes_the_internal_state_used_by_callbacks():
     with (
         patch.object(Node, '__init__', return_value=None),
         patch.object(Node, 'get_logger', return_value=logger),
-        patch.object(SAMCaptain, 'declare_parameter'),
+        patch.object(SAMCaptain, 'declare_parameter', side_effect=lambda name, default: SimpleNamespace(value=default)),
+        patch.object(SAMCaptain, 'create_timer'),
         patch.object(SAMCaptain, 'get_parameter', return_value=robot_parameter),
-        patch.object(SAMCaptain, '_create_tf_listener'),
+        patch('sam_captain.sam_captain.GeorefUtils'),
+        patch('sam_captain.sam_captain.SAMSimpleController'),
+        patch.object(SAMCaptain, 'create_service'),
         patch.object(SAMCaptain, '_create_status_subscribers'),
         patch('sam_captain.sam_captain.SAMStatusPublisher'),
     ):
