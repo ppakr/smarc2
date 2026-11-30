@@ -2,8 +2,8 @@ from dataclasses import dataclass
 
 @dataclass
 class ControlState:
-    surge_ms_s: float
-    depth_m: float
+    surge_m_s: float
+    heave_m: float
     pitch_rad: float
 
 @dataclass
