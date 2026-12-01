@@ -7,7 +7,7 @@ class ControlState:
     pitch_rad: float
 
 @dataclass
-class RequestEffort:
+class RequestedEffort:
     surge: float
     heave: float
     pitch: float
