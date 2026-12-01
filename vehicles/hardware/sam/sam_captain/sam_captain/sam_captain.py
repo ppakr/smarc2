@@ -80,6 +80,11 @@ class SAMCaptain(Node):
         self._last_control_state_time: Time | None = None
         self._last_control_reference_time: Time | None = None
 
+        self._control_enabled: bool = False
+
+        self._control_timeout = 1.0
+        self._control_cmd_timeout = 2.0
+
         self._controller = SAMSimpleController(self)
         self._control_period  = 0.1
         self._control_timer = self.create_timer(self._control_period, self._control_callback)
@@ -117,9 +122,13 @@ class SAMCaptain(Node):
         self._last_battery_time = self.get_clock().now()
 
     def _odom_callback(self, msg: Odometry) -> None:
-        # TODO: Convert feedback with _control_state_from_odometry(msg).
-        # Store valid control_state and its receipt time before UTM processing.
-        # On invalid feedback, clear control_state so the PID cannot use it.
+        # get control state
+        # TODO(safety): once _control_state_from_odometry can reject input, log the
+        #   rejection here (use throttle_duration_sec, odom is high rate) and only
+        #   update _last_control_state_time for a valid state.
+        self.control_state = self._control_state_from_odometry(msg)
+        self._last_control_state_time = self.get_clock().now()
+
         self.latest_odom = msg
         self.latest_depth = -msg.pose.pose.position.z
         velocity = msg.twist.twist.linear
@@ -205,6 +214,7 @@ class SAMCaptain(Node):
         # if control ready, publish
         if self._control_is_ready():
             # send control command
+            # TODO: send control command
             pass
         else:
             # don't send control command and reset controller
@@ -215,30 +225,44 @@ class SAMCaptain(Node):
     def _control_cmd_callback(
         self, request: ControlCmd.Request, response: ControlCmd.Response
     ) -> ControlCmd.Response:
-        """Accept a surge, depth and pitch target for the internal PID controller."""
-        response.success, response.message = self._controller.set_setpoint(request.setpoint)
+        if not self._control_enabled:
+            response.message = 'Control is disabled'
+            response.success = False
+            return response
+        if not self.control_state_is_fresh(self._control_timeout):
+            response.message = 'Control state is not fresh'
+            response.success = False
+            return response
+
+        target = self._control_state_from_odometry(request.setpoint)
+        self.control_reference = ControlReference(surge_m_s=target.surge_m_s, heave_m=target.heave_m, pitch_rad=target.pitch_rad, enable=True)
+        self._last_control_reference_time = self.get_clock().now()
+        response.success = True
+        response.message = 'Target received'
         return response
 
     def _control_state_from_odometry(self, msg: Odometry) -> ControlState | None:
-        """Planned common conversion for measured and desired odometry."""
-        # TODO: Require header.frame_id == <robot>/odom (ENU world frame).
-        # TODO: Require child_frame_id == <robot>/base_link (FLU body frame).
-        # This makes twist.linear.x the forward body velocity, not world-x speed.
-        # TODO: Reject non-finite values and invalid/non-unit quaternions.
-        # TODO: Extract surge_m_s = msg.twist.twist.linear.x.
-        # TODO: Extract depth_m = -msg.pose.pose.position.z (positive down).
-        # TODO: Convert quaternion to pitch_rad; use positive nose-up, matching
-        # feat/sam-simple-control. In ENU/FLU this is negative ROS Euler pitch.
-        # TODO: Return ControlState(surge_m_s, depth_m, pitch_rad).
-        # Use the same conventions for state and reference to avoid sign errors.
-        return None
+        # TODO(safety, required before shipping): return None (or chosen #8 style) when:
+        #   - norm == 0 -> currently ZeroDivisionError below, which kills the whole node
+        #     because it propagates out of _odom_callback through rclpy.spin().
+        #   - any of surge, z, q.x/y/z/w is NaN/inf -> currently a NaN state reaches the PID.
+        #   - header.frame_id != self.odom_frame or child_frame_id != <robot>/base_link
+        #     -> twist.linear.x is only body surge in the base_link frame.
+        # TODO(safety, recommended): reject quaternions whose norm is far from 1
+        #   (pick a tolerance) instead of silently normalising them.
+        q = msg.pose.pose.orientation
+        surge_m_s = msg.twist.twist.linear.x
+        heave_m = -msg.pose.pose.position.z
+        norm = math.hypot(q.x, q.y, q.z, q.w)
+        x, y, z, w = (v / norm for v in (q.x, q.y, q.z, q.w))
+        pitch_rad = -math.asin(max(-1.0 , min(1.0, 2.0 * (w * y - z * x)))) # nose up
+        return ControlState(surge_m_s=surge_m_s, heave_m=heave_m, pitch_rad=pitch_rad)
 
     def _control_is_ready(self) -> bool:
-        """Planned gate before evaluating the PID loops."""
-        # TODO: Require enabled control and an enabled reference.
-        # TODO: Require fresh feedback and a reference within command timeout.
-        # TODO: Require finite, positive dt; reject unexpectedly large time steps.
-        return False
+        _is_control_ok = self._control_enabled and self.control_reference is not None
+        _is_control_fresh = self.control_state_is_fresh(self._control_timeout) and self.control_cmd_is_fresh(self._control_cmd_timeout)
+        _is_time_ok = math.isfinite(self.control_dt) and 0 < self.control_dt <= self._control_timeout
+        return (_is_control_ok and _is_control_fresh and _is_time_ok)
 
     def _is_fresh(self, received_at: Time | None, max_age_seconds: float) -> bool:
         if received_at is None or max_age_seconds < 0:
@@ -268,6 +292,11 @@ class SAMCaptain(Node):
         return self.control_state is not None and self._is_fresh(
             self._last_control_state_time, max_age_seconds)
 
+    def control_cmd_is_fresh(self, max_age_seconds: float) -> bool:
+        """Return whether valid local feedback arrived within the allowed age."""
+        return self.control_reference is not None and self._is_fresh(
+            self._last_control_reference_time, max_age_seconds)
+
     def geofence_is_outside(self) -> bool:
         """Return whether the current, fresh geofence status reports outside."""
         return (
@@ -284,7 +313,6 @@ def main(args=None):
     try:
         rclpy.spin(sam_captain)
     finally:
-        sam_captain._stop_control()
         sam_captain.destroy_node()
         rclpy.shutdown()
 
