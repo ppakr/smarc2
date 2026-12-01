@@ -264,10 +264,9 @@ class SAMCaptain(Node):
         )
 
     def control_state_is_fresh(self, max_age_seconds: float) -> bool:
-        """Return whether control state was recieved recently."""
-        # TODO: Require a valid control_state and recent feedback receipt time.
-        # Reject negative ages after a ROS clock jump as well as stale data.
-        return False
+        """Return whether valid local feedback arrived within the allowed age."""
+        return self.control_state is not None and self._is_fresh(
+            self._last_control_state_time, max_age_seconds)
 
     def geofence_is_outside(self) -> bool:
         """Return whether the current, fresh geofence status reports outside."""
