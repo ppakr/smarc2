@@ -10,8 +10,8 @@ class SAMSimpleController:
         self.heave_pid = PIDControl(Kp=1.0, Ki=0.1, Kd=2.0, Kaw=0.0, u_neutral=0.0, u_min=-1.0, u_max=1.0)
         self.pitch_pid = PIDControl(Kp=1.0, Ki=0.1, Kd=2.0, Kaw=0.0, u_neutral=0.0, u_min=-1.0, u_max=1.0)
 
-    def update(self) -> RequestedEffort | None:
-        """Eventually return X/Z/M; return None while this is only a scaffold."""
+    def update(self) -> RequestedEffort:
+        """Return X/Z/M after captain validates state, reference and elapsed time."""
         state = self.cap.control_state
         ref = self.cap.control_reference
         dt = self.cap.control_dt
@@ -24,7 +24,7 @@ class SAMSimpleController:
         return requested
 
     def reset(self) -> None:
-        """Eventually clear PID history when control stops or starts again."""
+        """Clear PID history when control stops or starts again."""
         self.surge_pid.reset()
         self.heave_pid.reset()
         self.pitch_pid.reset()
