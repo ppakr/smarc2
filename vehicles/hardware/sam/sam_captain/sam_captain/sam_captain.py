@@ -85,67 +85,9 @@ class SAMCaptain(Node):
         self._control_timer = self.create_timer(self._control_period, self._control_callback)
 
         self._control_cmd_service = self.create_service(
-            ControlCmd, '~/control_cmd', self._control_cmd_callback
+            ControlCmd, SamTopics.CONTROL_CMD_SRV, self._control_cmd_callback
         )
 
-    def _control_cmd_callback(
-        self, request: ControlCmd.Request, response: ControlCmd.Response
-    ) -> ControlCmd.Response:
-        """Accept a surge, depth and pitch target for the internal PID controller."""
-        response.success, response.message = self._controller.set_setpoint(request.setpoint)
-        return response
-
-    def _control_state_from_odometry(self, msg: Odometry) -> ControlState | None:
-        """Planned common conversion for measured and desired odometry."""
-        # TODO: Require header.frame_id == <robot>/odom (ENU world frame).
-        # TODO: Require child_frame_id == <robot>/base_link (FLU body frame).
-        # This makes twist.linear.x the forward body velocity, not world-x speed.
-        # TODO: Reject non-finite values and invalid/non-unit quaternions.
-        # TODO: Extract surge_m_s = msg.twist.twist.linear.x.
-        # TODO: Extract depth_m = -msg.pose.pose.position.z (positive down).
-        # TODO: Convert quaternion to pitch_rad; use positive nose-up, matching
-        # feat/sam-simple-control. In ENU/FLU this is negative ROS Euler pitch.
-        # TODO: Return ControlState(surge_m_s, depth_m, pitch_rad).
-        # Use the same conventions for state and reference to avoid sign errors.
-        return None
-
-    def control_state_is_fresh(self, max_age_seconds: float) -> bool:
-        """Planned check of feedback age, independent of UTM navigation."""
-        # TODO: Require a valid control_state and recent feedback receipt time.
-        # Reject negative ages after a ROS clock jump as well as stale data.
-        return False
-
-    def _control_is_ready(self) -> bool:
-        """Planned gate before evaluating the PID loops."""
-        # TODO: Require enabled control and an enabled reference.
-        # TODO: Require fresh feedback and a reference within command timeout.
-        # TODO: Require finite, positive dt; reject unexpectedly large time steps.
-        return False
-
-    def _control_callback(self) -> None:
-        now = self.get_clock().now()
-        prev = self._last_control_time
-        self._last_control_time = now
-
-        # if first time, return
-        if prev is None:
-            return
-
-        # get dt
-        self.control_dt = (now - prev).nanoseconds * 1e-9
-        # get ref
-        ref = self.control_reference
-
-        # if control ready, publish
-        if self._control_is_ready():
-            # send control command
-            pass
-        else:
-            # don't send control command and reset controller
-            self.control_reference = None
-            self.control_effort = None
-            self._controller.reset()
-        
     def _create_status_subscribers(self) -> None:
         """Create subscriptions that feed the status and navigation callbacks."""
         self._battery_status_sub = self.create_subscription(
@@ -245,6 +187,59 @@ class SAMCaptain(Node):
             )
             return None
 
+    # Control
+    def _control_callback(self) -> None:
+        now = self.get_clock().now()
+        prev = self._last_control_time
+        self._last_control_time = now
+
+        # if first time, return
+        if prev is None:
+            return
+
+        # get dt
+        self.control_dt = (now - prev).nanoseconds * 1e-9
+        # get ref
+        ref = self.control_reference
+
+        # if control ready, publish
+        if self._control_is_ready():
+            # send control command
+            pass
+        else:
+            # don't send control command and reset controller
+            self.control_reference = None
+            self.control_effort = None
+            self._controller.reset()
+
+    def _control_cmd_callback(
+        self, request: ControlCmd.Request, response: ControlCmd.Response
+    ) -> ControlCmd.Response:
+        """Accept a surge, depth and pitch target for the internal PID controller."""
+        response.success, response.message = self._controller.set_setpoint(request.setpoint)
+        return response
+
+    def _control_state_from_odometry(self, msg: Odometry) -> ControlState | None:
+        """Planned common conversion for measured and desired odometry."""
+        # TODO: Require header.frame_id == <robot>/odom (ENU world frame).
+        # TODO: Require child_frame_id == <robot>/base_link (FLU body frame).
+        # This makes twist.linear.x the forward body velocity, not world-x speed.
+        # TODO: Reject non-finite values and invalid/non-unit quaternions.
+        # TODO: Extract surge_m_s = msg.twist.twist.linear.x.
+        # TODO: Extract depth_m = -msg.pose.pose.position.z (positive down).
+        # TODO: Convert quaternion to pitch_rad; use positive nose-up, matching
+        # feat/sam-simple-control. In ENU/FLU this is negative ROS Euler pitch.
+        # TODO: Return ControlState(surge_m_s, depth_m, pitch_rad).
+        # Use the same conventions for state and reference to avoid sign errors.
+        return None
+
+    def _control_is_ready(self) -> bool:
+        """Planned gate before evaluating the PID loops."""
+        # TODO: Require enabled control and an enabled reference.
+        # TODO: Require fresh feedback and a reference within command timeout.
+        # TODO: Require finite, positive dt; reject unexpectedly large time steps.
+        return False
+
     def _is_fresh(self, received_at: Time | None, max_age_seconds: float) -> bool:
         if received_at is None or max_age_seconds < 0:
             return False
@@ -267,6 +262,12 @@ class SAMCaptain(Node):
         return self._is_fresh(
             self._last_geofence_status_time, self.max_geofence_status_age
         )
+
+    def control_state_is_fresh(self, max_age_seconds: float) -> bool:
+        """Return whether control state was recieved recently."""
+        # TODO: Require a valid control_state and recent feedback receipt time.
+        # Reject negative ages after a ROS clock jump as well as stale data.
+        return False
 
     def geofence_is_outside(self) -> bool:
         """Return whether the current, fresh geofence status reports outside."""
