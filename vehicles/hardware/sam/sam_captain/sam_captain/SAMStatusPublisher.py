@@ -10,10 +10,11 @@ class SAMStatusPublisher:
     def __init__(self, cap) -> None:
         self.cap = cap
 
-        # TODO: add this to parameters
-        self._max_battery_age = 1.0
-        self._max_nav_age = 1.0
-        self._battery_threshold = 0.3
+        # Defaults match config/sam_captain_params.yaml; the YAML overrides them when loaded.
+        self._max_battery_age = cap.declare_parameter('status.max_battery_age', 1.0).value
+        self._max_nav_age = cap.declare_parameter('status.max_nav_age', 1.0).value
+        self._battery_threshold = cap.declare_parameter('status.battery_threshold', 0.3).value
+        self._publish_period = cap.declare_parameter('status.publish_period', 0.1).value
 
         # health
         self._vehicle_health = Int8(data=SmarcTopics.VEHICLE_HEALTH_WAITING)
@@ -30,7 +31,7 @@ class SAMStatusPublisher:
         self._status_string_pub = cap.create_publisher(String, SamTopics.STATUS_STRING_TOPIC, 10)
         self._vehicle_health_pub = cap.create_publisher(Int8, SmarcTopics.VEHICLE_HEALTH_TOPIC, 10)
 
-        self._publish_timer = cap.create_timer(0.1, self._publish_status)
+        self._publish_timer = cap.create_timer(self._publish_period, self._publish_status)
 
     def _value_or_na(self, value: float | None, unit: str) -> str:
         """Return a formatted string for a value or 'N/A' if None."""

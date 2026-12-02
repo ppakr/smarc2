@@ -1,3 +1,9 @@
+import os
+from ament_index_python import get_package_share_directory
+
+import os
+
+from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
 from launch.substitutions import LaunchConfiguration
@@ -8,6 +14,10 @@ def generate_launch_description():
     robot_name = LaunchConfiguration("robot_name")
     use_sim_time = LaunchConfiguration("use_sim_time")
     log_level = LaunchConfiguration("log_level")
+    params_file = os.path.join(
+        get_package_share_directory("sam_captain"), "config", "sam_captain_params.yaml"
+    )
+    params_file = os.path.join(get_package_share_directory("sam_captain"), "config", "sam_captain_params.yaml")
 
     return LaunchDescription(
         [
@@ -33,6 +43,7 @@ def generate_launch_description():
                 name="sam_captain",
                 output="screen",
                 parameters=[
+                    params_file,
                     {
                         "robot_name": robot_name,
                         "use_sim_time": use_sim_time,

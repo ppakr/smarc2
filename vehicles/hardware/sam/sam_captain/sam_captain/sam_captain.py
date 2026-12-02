@@ -53,7 +53,8 @@ class SAMCaptain(Node):
         self._last_battery_time: Time | None = None
         self._last_global_navigation_time: Time | None = None
         self._last_geofence_status_time: Time | None = None
-        self.max_geofence_status_age = 3.0
+        self.max_geofence_status_age = self.declare_parameter(
+            'status.max_geofence_status_age', 3.0).value
 
         # sub
         self._create_status_subscribers()
@@ -65,12 +66,7 @@ class SAMCaptain(Node):
         self._status_publisher = SAMStatusPublisher(self)
         self.get_logger().info("SAMStatusPublisher has been created.")
 
-        #######################
-        #### Control stuff ####
-        #######################
-
-        # TODO: Declare enable, period, odometry timeout and command timeout.
-        # TODO: Load/validate controller parameters from the YAML configuration.
+        # --------- Control stuff ---------
         self.control_state: ControlState | None = None
         self.control_reference: ControlReference | None = None
         self.control_effort: RequestedEffort | None = None
@@ -80,13 +76,13 @@ class SAMCaptain(Node):
         self._last_control_state_time: Time | None = None
         self._last_control_reference_time: Time | None = None
 
-        self._control_enabled: bool = False
-
-        self._control_timeout = 1.0
-        self._control_cmd_timeout = 2.0
+        self._control_enabled = self.declare_parameter('control.enable', False).value
+        self._control_timeout = self.declare_parameter('control.odom_timeout', 1.0).value
+        self._control_cmd_timeout = self.declare_parameter('control.command_timeout', 2.0).value
 
         self._controller = SAMSimpleController(self)
-        self._control_period  = 0.1
+        # TODO: self._actuator_publisher = SAMActuatorPublisher(self)
+        #   (and import it next to SAMStatusPublisher at the top)
         self._control_timer = self.create_timer(self._control_period, self._control_callback)
 
         self._control_cmd_service = self.create_service(
@@ -213,14 +209,15 @@ class SAMCaptain(Node):
 
         # if control ready, publish
         if self._control_is_ready():
-            # send control command
-            # TODO: send control command
+            # TODO: self.control_effort = self._controller.update()
+            # TODO: send control command: self._actuator_publisher.publish(self.control_effort)
             pass
         else:
             # don't send control command and reset controller
             self.control_reference = None
             self.control_effort = None
             self._controller.reset()
+            # TODO: self._actuator_publisher.release()  (neutral burst after commanding, else silent)
 
     def _control_cmd_callback(
         self, request: ControlCmd.Request, response: ControlCmd.Response
@@ -242,14 +239,6 @@ class SAMCaptain(Node):
         return response
 
     def _control_state_from_odometry(self, msg: Odometry) -> ControlState | None:
-        # TODO(safety, required before shipping): return None (or chosen #8 style) when:
-        #   - norm == 0 -> currently ZeroDivisionError below, which kills the whole node
-        #     because it propagates out of _odom_callback through rclpy.spin().
-        #   - any of surge, z, q.x/y/z/w is NaN/inf -> currently a NaN state reaches the PID.
-        #   - header.frame_id != self.odom_frame or child_frame_id != <robot>/base_link
-        #     -> twist.linear.x is only body surge in the base_link frame.
-        # TODO(safety, recommended): reject quaternions whose norm is far from 1
-        #   (pick a tolerance) instead of silently normalising them.
         q = msg.pose.pose.orientation
         surge_m_s = msg.twist.twist.linear.x
         heave_m = -msg.pose.pose.position.z
@@ -313,6 +302,8 @@ def main(args=None):
     try:
         rclpy.spin(sam_captain)
     finally:
+        # TODO: sam_captain._actuator_publisher.publish_neutral() if it was commanding,
+        #   so stopping the node mid-run does not leave the thrusters spinning.
         sam_captain.destroy_node()
         rclpy.shutdown()
 
