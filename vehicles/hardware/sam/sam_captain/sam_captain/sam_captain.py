@@ -77,12 +77,13 @@ class SAMCaptain(Node):
         self._last_control_state_time: Time | None = None
         self._last_control_reference_time: Time | None = None
 
-        self._control_enabled = self.declare_parameter('control.enable', False).value
+        self._control_enabled = self.declare_parameter('control.enabled', False).value
         self._control_timeout = self.declare_parameter('control.odom_timeout', 1.0).value
         self._control_cmd_timeout = self.declare_parameter('control.command_timeout', 2.0).value
+        self._control_period = self.declare_parameter('control.period', 0.1).value
 
         self._controller = SAMSimpleController(self)
-        # after the controller: it reads the u_neutral parameters the controller declares
+
         self._actuator_publisher = SAMActuatorPublisher(self)
         self._control_timer = self.create_timer(self._control_period, self._control_callback)
 
@@ -120,11 +121,12 @@ class SAMCaptain(Node):
 
     def _odom_callback(self, msg: Odometry) -> None:
         # get control state
-        # TODO(safety): once _control_state_from_odometry can reject input, log the
-        #   rejection here (use throttle_duration_sec, odom is high rate) and only
-        #   update _last_control_state_time for a valid state.
-        self.control_state = self._control_state_from_odometry(msg)
-        self._last_control_state_time = self.get_clock().now()
+        state = self._control_state_from_odometry(msg)
+        if state is None:
+            self.get_logger().info('Reject invalid control state')
+        else:
+            self.control_state = self._control_state_from_odometry(msg)
+            self._last_control_state_time = self.get_clock().now()
 
         self.latest_odom = msg
         self.latest_depth = -msg.pose.pose.position.z
@@ -224,6 +226,12 @@ class SAMCaptain(Node):
     def _control_cmd_callback(
         self, request: ControlCmd.Request, response: ControlCmd.Response
     ) -> ControlCmd.Response:
+        # TODO: change ControlCmd.srv (messages/sam_msgs/srv) request from nav_msgs/Odometry to a
+        #   smarc_msgs type carrying surge [m/s], depth [m, positive down], pitch [rad, nose up].
+        #   smarc_msgs has no such message yet -> add one (e.g. smarc_msgs/msg/ControlSetpoint.msg)
+        #   and register it in smarc_msgs CMakeLists.txt. (smarc_control_msgs/ControlReference
+        #   exists but has no surge field.) Then build ControlReference from its fields directly
+        #   and drop _control_state_from_odometry() here (no frames/quaternion from the client).
         if not self._control_enabled:
             response.message = 'Control is disabled'
             response.success = False
@@ -304,7 +312,6 @@ def main(args=None):
     try:
         rclpy.spin(sam_captain)
     finally:
-        sam_captain._actuator_publisher.publish_neutral()
         sam_captain.destroy_node()
         rclpy.shutdown()
 
