@@ -1,1 +1,51 @@
-# TODO declare all sam_captain parameters here
+/*/sam_captain:
+  ros__parameters:
+
+    # ---- Status / vehicle health ----
+    status:
+      publish_period: 0.1          # [s]  SAMStatusPublisher timer
+      max_battery_age: 1.0         # [s]  older battery reading -> health WAITING
+      max_nav_age: 1.0             # [s]  older UTM lat/lon -> health WAITING
+      battery_threshold: 0.3       # [0-1] BatteryState.percentage is a fraction, not 0-100
+      max_geofence_status_age: 3.0 # [s]  sam_captain.py max_geofence_status_age
+
+    # ---- Control loop ----
+    control:
+      enabled: false        # computes AND (once wired) publishes actuator commands; keep false by default
+      period: 0.1           # [s]  control timer
+      odom_timeout: 1.0     # [s]  _control_timeout: feedback age limit, also max allowed dt
+      command_timeout: 2.0  # [s]  _control_cmd_timeout: a target expires unless re-sent within this
+
+      # ---- PID gains ----
+      pid:
+        surge:
+          kp: 1.0
+          ki: 0.1
+          kd: 2.0
+          kaw: 0.0
+          u_neutral: 0.0
+          u_min: -1.0
+          u_max: 1.0
+        heave:
+          kp: 1.0
+          ki: 0.1
+          kd: 2.0
+          kaw: 0.0
+          u_neutral: 0.0
+          u_min: -1.0
+          u_max: 1.0
+        pitch:
+          kp: 1.0
+          ki: 0.1
+          kd: 2.0
+          kaw: 0.0
+          u_neutral: 0.0
+          u_min: -1.0
+          u_max: 1.0
+
+    # ---- Actuator output ----
+    actuators:
+      vbs_neutral: 0.0      # [%]   0 = empty VBS (diving config's neutral) -> decide if that is your fail-safe
+      lcg_neutral: 50.0     # [%]
+      rpm_neutral: 0        # [rpm] int, ThrusterRPM.rpm is int32
+      neutral_repeat: 20    # neutral messages after commanding stops, then silent (DivePub.py:162)
