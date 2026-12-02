@@ -6,8 +6,7 @@ class SAMSimpleController:
 
     def __init__(self, cap) -> None:
         self.cap = cap
-        # PIDs output actuator units directly, gains copied from sam_diving_controller.
-        # Read from control.pid.<axis>.* (config/sam_captain_params.yaml); arguments are defaults.
+        
         self.surge_pid = self._pid('surge', 100.0, 5.25, 1.5, 1.0, 0.0, -400.0, 450.0)
         self.heave_pid = self._pid('heave', 20.0, 5.0, 1.0, 1.0, 0.0, 0.0, 100.0)
         self.pitch_pid = self._pid('pitch', 20.0, 5.0, 1.0, 1.0, 50.0, 0.0, 100.0)

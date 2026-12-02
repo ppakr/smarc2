@@ -13,21 +13,20 @@ class SAMActuatorPublisher:
         self._thrust_1_pub = self.cap.create_publisher(ThrusterRPM, SamTopics.THRUSTER1_CMD_TOPIC, 10)
         self._thrust_2_pub = self.cap.create_publisher(ThrusterRPM, SamTopics.THRUSTER2_CMD_TOPIC, 10)
 
-        # neutral commands
-        surge_neutral  = self.cap.get_parameter('control.pid.surge.u_neutral')
-        heave_neutral = self.cap.get_parameter('control.pid.heave.u_neutral')
-        pitch_neutral = self.cap.get_parameter('control.pid.pitch.u_neutral')
+        surge_neutral = self.cap.declare_parameter('control.u_neutral', 0.0).value
+        heave_neutral = self.cap.declare_parameter('control.u_neutral', 0.0).value
+        pitch_neutral = self.cap.declare_parameter('control.u_neutral', 50.0).value
         self._neutral = RequestedEffort(surge=surge_neutral, heave=heave_neutral, pitch=pitch_neutral)
 
         self.is_commanding = False
-        self.NEUTRAL_TICKS = 20
+        self.neutral_ticks = self.cap.declare_parameter('actuators.neutral_repeat', 20).value
         self._neutral_ticks_left = 0
 
     def publish(self, effort: RequestedEffort) -> None:
         """Publish one command in actuator units (rpm, VBS %, LCG %)."""
         self._send(effort)
         self.is_commanding = True
-        self._neutral_ticks_left = self.NEUTRAL_TICKS
+        self._neutral_ticks_left = self.neutral_ticks
 
     def release(self) -> None:
         """Called on every idle tick: send neutral a few times after commanding, then stay silent."""

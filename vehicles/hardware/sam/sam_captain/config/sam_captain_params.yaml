@@ -45,7 +45,7 @@
 
     # ---- Actuator output ----
     actuators:
-      vbs_neutral: 0.0      # [%]   0 = empty VBS (diving config's neutral) -> decide if that is your fail-safe
+      vbs_neutral: 0.0      # [%]   0 = empty VBS (diving config's neutral)
       lcg_neutral: 50.0     # [%]
-      rpm_neutral: 0        # [rpm] int, ThrusterRPM.rpm is int32
+      rpm_neutral: 0        # [rpm] 
       neutral_repeat: 20    # neutral messages after commanding stops, then silent
