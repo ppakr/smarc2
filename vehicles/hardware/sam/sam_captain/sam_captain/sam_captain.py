@@ -10,6 +10,7 @@ from std_msgs.msg import Float32, Int8, String
 
 from sam_captain.SAMStatusPublisher import SAMStatusPublisher
 from sam_captain.SAMSimpleController import SAMSimpleController
+from sam_captain.SAMActuatorPublisher import SAMActuatorPublisher
 from sam_captain.control_type import ControlState, ControlReference, RequestedEffort
 from dead_reckoning_msgs.msg import Topics as DRTopics
 from sam_msgs.msg import Topics as SamTopics
@@ -81,8 +82,8 @@ class SAMCaptain(Node):
         self._control_cmd_timeout = self.declare_parameter('control.command_timeout', 2.0).value
 
         self._controller = SAMSimpleController(self)
-        # TODO: self._actuator_publisher = SAMActuatorPublisher(self)
-        #   (and import it next to SAMStatusPublisher at the top)
+        # after the controller: it reads the u_neutral parameters the controller declares
+        self._actuator_publisher = SAMActuatorPublisher(self)
         self._control_timer = self.create_timer(self._control_period, self._control_callback)
 
         self._control_cmd_service = self.create_service(
@@ -207,17 +208,18 @@ class SAMCaptain(Node):
         # get ref
         ref = self.control_reference
 
+        # TODO: calculate control setpoint
+
         # if control ready, publish
         if self._control_is_ready():
-            # TODO: self.control_effort = self._controller.update()
-            # TODO: send control command: self._actuator_publisher.publish(self.control_effort)
-            pass
+            self.control_effort = self._controller.update()
+            self._actuator_publisher.publish(self.control_effort)
         else:
             # don't send control command and reset controller
             self.control_reference = None
             self.control_effort = None
             self._controller.reset()
-            # TODO: self._actuator_publisher.release()  (neutral burst after commanding, else silent)
+            self._actuator_publisher.release()  # neutral burst after commanding, else silent
 
     def _control_cmd_callback(
         self, request: ControlCmd.Request, response: ControlCmd.Response
@@ -302,8 +304,7 @@ def main(args=None):
     try:
         rclpy.spin(sam_captain)
     finally:
-        # TODO: sam_captain._actuator_publisher.publish_neutral() if it was commanding,
-        #   so stopping the node mid-run does not leave the thrusters spinning.
+        sam_captain._actuator_publisher.publish_neutral()
         sam_captain.destroy_node()
         rclpy.shutdown()
 
