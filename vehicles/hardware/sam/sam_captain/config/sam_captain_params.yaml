@@ -16,9 +16,9 @@
       odom_timeout: 1.0     # [s]  _control_timeout: feedback age limit, also max allowed dt
       command_timeout: 2.0  # [s]  _control_cmd_timeout: a target expires unless re-sent within this
 
-      # ---- PID gains (actuator units, from sam_diving_controller) ----
+      # ---- PID gains ----
       pid:
-        surge:              # [m/s] -> thruster rpm; DiveControllerPID.py:57-63
+        surge:              # [m/s] -> thruster rpm
           kp: 100.0
           ki: 5.25
           kd: 1.5
@@ -26,7 +26,7 @@
           u_neutral: 0.0
           u_min: -400.0
           u_max: 450.0
-        heave:              # [m, positive down] -> VBS [%]; diving config vbs_*
+        heave:              # [m, positive down] -> VBS [%]
           kp: 20.0
           ki: 5.0
           kd: 1.0
@@ -34,7 +34,7 @@
           u_neutral: 0.0
           u_min: 0.0
           u_max: 100.0
-        pitch:              # [rad, nose up, inputs negated in update()] -> LCG [%]; diving config lcg_*
+        pitch:              # [rad, nose up, inputs negated in update()] -> LCG [%]
           kp: 20.0
           ki: 5.0
           kd: 1.0
@@ -43,9 +43,9 @@
           u_min: 0.0
           u_max: 100.0
 
-    # ---- Actuator output (not declared yet: SAMActuatorPublisher is still a stub) ----
+    # ---- Actuator output ----
     actuators:
       vbs_neutral: 0.0      # [%]   0 = empty VBS (diving config's neutral) -> decide if that is your fail-safe
       lcg_neutral: 50.0     # [%]
       rpm_neutral: 0        # [rpm] int, ThrusterRPM.rpm is int32
-      neutral_repeat: 20    # neutral messages after commanding stops, then silent (DivePub.py:162)
+      neutral_repeat: 20    # neutral messages after commanding stops, then silent
