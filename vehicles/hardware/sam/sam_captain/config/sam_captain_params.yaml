@@ -16,6 +16,13 @@
       odom_timeout: 1.0     # [s]  _control_timeout: feedback age limit, also max allowed dt
       command_timeout: 2.0  # [s]  _control_cmd_timeout: a target expires unless re-sent within this
 
+      # ---- Setpoint limits (ControlCmd outside these is rejected) ----
+      limits:
+        max_depth: 10.0     # [m]   pose.z, positive down, must be in [0, max_depth]
+        max_abs_pitch: 0.6  # [rad] |pose.pitch|, nose up positive
+        min_surge: -0.5     # [m/s] vel.x
+        max_surge: 2.0      # [m/s] vel.x
+
       # ---- PID gains ----
       pid:
         surge:              # [m/s] -> thruster rpm

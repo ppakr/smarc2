@@ -13,6 +13,7 @@
   <depend>nav_msgs</depend>
   <depend>sam_msgs</depend>
   <depend>sensor_msgs</depend>
+  <depend>smarc_control_msgs</depend>
   <depend>smarc_msgs</depend>
   <depend>smarc_utilities</depend>
   <depend>std_msgs</depend>

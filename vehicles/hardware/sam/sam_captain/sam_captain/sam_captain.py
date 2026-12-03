@@ -14,7 +14,8 @@ from sam_captain.SAMActuatorPublisher import SAMActuatorPublisher
 from sam_captain.control_type import ControlState, ControlReference, RequestedEffort
 from dead_reckoning_msgs.msg import Topics as DRTopics
 from sam_msgs.msg import Topics as SamTopics
-from sam_msgs.srv import ControlCmd
+from smarc_control_msgs.msg import ControlState as ControlStateMsg
+from smarc_control_msgs.srv import ControlCmd
 from smarc_msgs.msg import DVL, GeofenceStatusStamped, Topics as SmarcTopics
 from smarc_utilities.georef_utils import (
     compute_course_from_two_poses,
@@ -81,6 +82,12 @@ class SAMCaptain(Node):
         self._control_timeout = self.declare_parameter('control.odom_timeout', 1.0).value
         self._control_cmd_timeout = self.declare_parameter('control.command_timeout', 2.0).value
         self._control_period = self.declare_parameter('control.period', 0.1).value
+
+        # setpoint limits, a ControlCmd outside them is rejected
+        self._max_depth = self.declare_parameter('control.limits.max_depth', 10.0).value
+        self._max_abs_pitch = self.declare_parameter('control.limits.max_abs_pitch', 0.6).value
+        self._min_surge = self.declare_parameter('control.limits.min_surge', -0.5).value
+        self._max_surge = self.declare_parameter('control.limits.max_surge', 2.0).value
 
         self._controller = SAMSimpleController(self)
 
@@ -226,12 +233,6 @@ class SAMCaptain(Node):
     def _control_cmd_callback(
         self, request: ControlCmd.Request, response: ControlCmd.Response
     ) -> ControlCmd.Response:
-        # TODO: change ControlCmd.srv (messages/sam_msgs/srv) request from nav_msgs/Odometry to a
-        #   smarc_msgs type carrying surge [m/s], depth [m, positive down], pitch [rad, nose up].
-        #   smarc_msgs has no such message yet -> add one (e.g. smarc_msgs/msg/ControlSetpoint.msg)
-        #   and register it in smarc_msgs CMakeLists.txt. (smarc_control_msgs/ControlReference
-        #   exists but has no surge field.) Then build ControlReference from its fields directly
-        #   and drop _control_state_from_odometry() here (no frames/quaternion from the client).
         if not self._control_enabled:
             response.message = 'Control is disabled'
             response.success = False
@@ -241,12 +242,43 @@ class SAMCaptain(Node):
             response.success = False
             return response
 
-        target = self._control_state_from_odometry(request.setpoint)
-        self.control_reference = ControlReference(surge_m_s=target.surge_m_s, heave_m=target.heave_m, pitch_rad=target.pitch_rad, enable=True)
+        reference, error = self._control_reference_from_setpoint(request.setpoint)
+        if reference is None:
+            response.message = f'Setpoint rejected: {error}'
+            response.success = False
+            return response
+
+        self.control_reference = reference
         self._last_control_reference_time = self.get_clock().now()
         response.success = True
         response.message = 'Target received'
         return response
+
+    def _control_reference_from_setpoint(
+        self, setpoint: ControlStateMsg
+    ) -> tuple[ControlReference | None, str]:
+        """Build a ControlReference from a ControlCmd setpoint, see ControlCmd.srv.
+
+        Uses vel.x (surge [m/s]), pose.z (depth [m, positive down]) and
+        pose.pitch ([rad, nose up]). Returns (None, reason) if it is invalid.
+        """
+        surge_m_s = setpoint.vel.x
+        heave_m = setpoint.pose.z
+        pitch_rad = setpoint.pose.pitch
+        if not all(math.isfinite(v) for v in (surge_m_s, heave_m, pitch_rad)):
+            return None, 'surge, depth and pitch must be finite'
+        if not 0.0 <= heave_m <= self._max_depth:
+            return None, f'depth {heave_m:.2f} m outside [0, {self._max_depth}]'
+        if abs(pitch_rad) > self._max_abs_pitch:
+            return None, f'|pitch| {abs(pitch_rad):.2f} rad > {self._max_abs_pitch}'
+        if not self._min_surge <= surge_m_s <= self._max_surge:
+            return None, (
+                f'surge {surge_m_s:.2f} m/s outside '
+                f'[{self._min_surge}, {self._max_surge}]'
+            )
+        return ControlReference(
+            surge_m_s=surge_m_s, heave_m=heave_m, pitch_rad=pitch_rad, enable=True
+        ), ''
 
     def _control_state_from_odometry(self, msg: Odometry) -> ControlState | None:
         q = msg.pose.pose.orientation

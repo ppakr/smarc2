@@ -1,0 +1,9 @@
+# Depth/pitch/surge setpoint for the SAM captain controller (sam_captain).
+# Only these fields of the setpoint are used, everything else is ignored:
+#   vel.x       surge [m/s], positive forward
+#   pose.z      depth [m], positive down (>= 0)
+#   pose.pitch  pitch [rad], positive nose up
+smarc_control_msgs/ControlState setpoint
+---
+bool success
+string message

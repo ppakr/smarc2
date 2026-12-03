@@ -28,6 +28,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/TrajectoryMPC.msg"
   "msg/WpMPC.msg"
   "msg/MissionEvent.msg"
+  "srv/ControlCmd.srv"
   DEPENDENCIES std_msgs sam_msgs smarc_msgs
  )
 
